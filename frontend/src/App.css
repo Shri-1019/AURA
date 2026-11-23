@@ -370,3 +370,238 @@ body {
   }
 }
 
+/* =================================
+   MAIN APPLICATION LAYOUT
+================================= */
+
+.main-content {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 100vh;
+}
+
+/* =================================
+   SIDEBAR NAVIGATION
+================================= */
+
+.sidebar-section .sidebar-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  margin: 5px 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: #b9b1c9;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sidebar-section .sidebar-item:hover {
+  background: #251d35;
+  color: white;
+}
+
+.sidebar-section .sidebar-item.active {
+  background: #35264f;
+  color: #c4a5ff;
+}
+
+/* =================================
+   GENERAL PAGE STYLING
+================================= */
+
+.page-container {
+  flex: 1;
+  width: 100%;
+  padding: 35px 45px;
+  color: #ffffff;
+  overflow-y: auto;
+}
+
+.page-heading {
+  margin-bottom: 30px;
+}
+
+.page-heading h1 {
+  font-size: 30px;
+  margin-bottom: 8px;
+}
+
+.page-heading p {
+  color: #a49bb5;
+  font-size: 14px;
+}
+
+/* =================================
+   KNOWLEDGE BASE
+================================= */
+
+.upload-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 45px 20px;
+  margin-bottom: 30px;
+  border: 1px dashed #7152a8;
+  border-radius: 14px;
+  background: #1b1724;
+  text-align: center;
+}
+
+.upload-icon {
+  font-size: 35px;
+  margin-bottom: 12px;
+}
+
+.upload-section h2 {
+  margin-bottom: 10px;
+}
+
+.upload-section p {
+  color: #a49bb5;
+  margin-bottom: 20px;
+}
+
+.upload-section small {
+  color: #81778f;
+  margin-top: 12px;
+}
+
+.primary-button,
+.secondary-button {
+  padding: 10px 20px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.primary-button {
+  border: none;
+  background: #8055d5;
+  color: white;
+}
+
+.primary-button:disabled,
+.secondary-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.documents-section,
+.settings-section {
+  padding: 24px;
+  margin-bottom: 20px;
+  border: 1px solid #332b40;
+  border-radius: 12px;
+  background: #1b1724;
+}
+
+.documents-section p {
+  margin-top: 15px;
+  color: #a49bb5;
+}
+
+/* =================================
+   AI AGENTS
+================================= */
+
+.agents-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.agent-card {
+  padding: 25px;
+  border: 1px solid #332b40;
+  border-radius: 12px;
+  background: #1b1724;
+}
+
+.agent-icon {
+  font-size: 30px;
+}
+
+.agent-card h2 {
+  margin: 15px 0 10px;
+  font-size: 18px;
+}
+
+.agent-card p {
+  min-height: 45px;
+  color: #a49bb5;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.secondary-button {
+  margin-top: 15px;
+  border: 1px solid #7152a8;
+  background: transparent;
+  color: #c4a5ff;
+}
+
+/* =================================
+   SETTINGS
+================================= */
+
+.settings-section h2 {
+  margin-bottom: 20px;
+  font-size: 19px;
+}
+
+.setting-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  padding: 18px 0;
+  border-bottom: 1px solid #332b40;
+}
+
+.setting-item:last-child {
+  border-bottom: none;
+}
+
+.setting-item p {
+  margin-top: 6px;
+  color: #a49bb5;
+  font-size: 13px;
+}
+
+.setting-item span {
+  color: #c4a5ff;
+  font-size: 13px;
+}
+
+/* =================================
+   RESPONSIVE DESIGN
+================================= */
+
+@media (max-width: 900px) {
+  .agents-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .page-container {
+    padding: 25px;
+  }
+}
+
+@media (max-width: 600px) {
+  .agents-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .setting-item {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
