@@ -16,13 +16,13 @@ function App() {
 
   // Store all conversation messages
   const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [isLoading, setIsLoading] = useState(false)
 
   // Function to send a message to the backend
   const sendMessage = async () => {
     const trimmedMessage = message.trim()
 
-    if (!trimmedMessage) return
-
+if (!trimmedMessage || isLoading) return
     // Create a new user message
     const newMessage: ChatMessage = {
       id: Date.now(),
@@ -38,6 +38,9 @@ function App() {
 
     // Clear the input
     setMessage('')
+
+    // Tell the interface that AURA is processing
+    setIsLoading(true)
 
     try {
       // Send the message to the FastAPI backend
@@ -69,8 +72,11 @@ function App() {
         auraMessage
       ])
 
-    } catch (error) {
+        } catch (error) {
       console.error('Error communicating with AURA:', error)
+    } finally {
+      // Stop the loading state whether the request succeeds or fails
+      setIsLoading(false)
     }
   }
 
@@ -160,6 +166,12 @@ function App() {
               role={chatMessage.role}
             />
           ))}
+          {isLoading && (
+            <MessageBubble
+              message="AURA is thinking..."
+              role="assistant"
+            />
+          )}
         </div>
 
         {/* Message Input */}
