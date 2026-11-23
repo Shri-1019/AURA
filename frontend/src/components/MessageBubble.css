@@ -1,0 +1,26 @@
+.message-bubble {
+  display: inline-block;
+  max-width: 70%;
+  padding: 12px 18px;
+  margin: 10px 20px;
+  border-radius: 12px;
+  color: #ffffff;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+/* User message styling */
+.message-bubble.user {
+  background-color: #493477;
+  margin-left: auto;
+  display: block;
+  width: fit-content;
+}
+
+/* AURA message styling */
+.message-bubble.assistant {
+  background-color: #251d35;
+  margin-right: auto;
+  display: block;
+  width: fit-content;
+}
