@@ -19,12 +19,16 @@ export const useChat = () => {
       role: 'user',
     }
 
-    setMessages((previous) => [...previous, userMessage])
+    // Build the conversation history including the new user message
+    const updatedMessages = [...messages, userMessage]
+
+    setMessages(updatedMessages)
     setIsLoading(true)
     setError(null)
 
     try {
-      const data = await sendChatMessage(trimmedMessage)
+      // Send the complete conversation history to the backend
+      const data = await sendChatMessage(updatedMessages)
 
       const auraMessage: ChatMessage = {
         id: Date.now() + 1,
@@ -35,7 +39,12 @@ export const useChat = () => {
       setMessages((previous) => [...previous, auraMessage])
     } catch (err) {
       console.error('Chat error:', err)
-      setError('Unable to connect to AURA. Please try again.')
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to connect to AURA.'
+      )
     } finally {
       setIsLoading(false)
     }
