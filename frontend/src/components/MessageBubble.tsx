@@ -1,3 +1,6 @@
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+
 import './MessageBubble.css'
 
 type MessageBubbleProps = {
@@ -8,7 +11,13 @@ type MessageBubbleProps = {
 function MessageBubble({ message, role }: MessageBubbleProps) {
   return (
     <div className={`message-bubble ${role}`}>
-      {message}
+      {role === 'assistant' ? (
+        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+          {message}
+        </ReactMarkdown>
+      ) : (
+        message
+      )}
     </div>
   )
 }
