@@ -1,26 +1,25 @@
-from fastapi import FastAPI
-from pydantic import BaseModel
-from fastapi.middleware.cors import CORSMiddleware
-from google import genai
-from dotenv import load_dotenv
-import os
 
-# Load environment variables from the .env file
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
+from fastapi.middleware.cors import CORSMiddleware
+from dotenv import load_dotenv
+
+from agents.orchestrator import Orchestrator
+
+
+# Load environment variables
 load_dotenv()
 
-# Retrieve the Gemini API key securely
-GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-
-# Initialise the Gemini client
-client = genai.Client(api_key=GEMINI_API_KEY)
 
 # Create the FastAPI application
 app = FastAPI(
     title="AURA API",
-    description="Backend API for the AURA AI Companion",
+    description="Backend API for the AURA Advanced Autonomous AI Platform",
     version="1.0.0"
 )
-# Allow the React frontend to communicate with the backend
+
+
+# Configure frontend communication
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173"],
@@ -28,127 +27,79 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-# Represents an individual message in a conversation
+
+
+# Define an individual conversation message
 class ChatMessage(BaseModel):
     message: str
     role: str
 
-# Represents a chat request containing conversation history
+
+# Define the incoming chat request
 class ChatRequest(BaseModel):
-    messages: list[ChatMessage]
+    messages: list[ChatMessage] = Field(min_length=1)
+
+
+# Initialise the Master Orchestrator
+orchestrator = Orchestrator()
+
 
 @app.get("/")
 def home():
     return {
         "message": "Welcome to AURA!",
         "status": "Running",
-        "application": "AURA AI Companion"
+        "application": "AURA Advanced Autonomous AI Platform"
     }
 
 
-
-# Chat endpoint - processes conversation history using Gemini
+# Main chat endpoint
 @app.post("/api/chat")
 def chat(request: ChatRequest):
 
-    # Define the primary and backup AI models
-    PRIMARY_MODEL = "gemini-3.5-flash"
-    BACKUP_MODEL = "gemini-3.1-flash-lite"
+    # Find the latest user message
+    latest_user_index = None
 
-    # Convert frontend messages into Gemini conversation format
-    conversation_history = []
+    for index in range(len(request.messages) - 1, -1, -1):
+        if request.messages[index].role == "user":
+            latest_user_index = index
+            break
 
-    for msg in request.messages:
-        conversation_history.append({
-            "role": "user" if msg.role == "user" else "model",
-            "parts": [{"text": msg.message}]
-        })
-
-    # Define AURA's identity and behaviour
-    system_instruction = """
-    You are AURA (Advanced Autonomous AI Platform).
-
-    Your identity:
-    - Your name is AURA.
-    - You are an advanced AI assistant.
-    - Gemini is the underlying AI model powering you.
-    - Never introduce yourself as Gemini.
-
-    Your personality:
-    - Professional, friendly and intelligent.
-    - Clear and easy to understand.
-    - Analytical and logical.
-    - Patient when explaining technical concepts.
-
-    Your capabilities:
-    - Programming and software development.
-    - Artificial intelligence and machine learning.
-    - Data science and analytics.
-    - Research and technical problem-solving.
-    - Writing and productivity assistance.
-
-    Your response rules:
-    - Give accurate and useful answers.
-    - Explain complex topics step by step.
-    - Use examples when helpful.
-    - Never pretend to have completed an action you have not performed.
-    - Admit when you do not know something.
-    """
-
-    # Prepare shared configuration for both models
-    generation_config = {
-        "system_instruction": system_instruction
-    }
-
-    # Try the primary model first
-    try:
-        response = client.models.generate_content(
-            model=PRIMARY_MODEL,
-            contents=conversation_history,
-            config=generation_config
+    if latest_user_index is None:
+        raise HTTPException(
+            status_code=422,
+            detail="AURA requires a user message."
         )
 
-        print(f"Response generated using {PRIMARY_MODEL}")
+    user_message = request.messages[latest_user_index].message
 
-    except Exception as primary_error:
+    if not user_message.strip():
+        raise HTTPException(
+            status_code=422,
+            detail="User message cannot be empty."
+        )
 
-        print(f"Primary model failed: {primary_error}")
-        print(f"Trying backup model: {BACKUP_MODEL}")
-
-        # Try the backup model
-        try:
-            response = client.models.generate_content(
-                model=BACKUP_MODEL,
-                contents=conversation_history,
-                config=generation_config
-            )
-
-            print(f"Response generated using {BACKUP_MODEL}")
-
-        except Exception as backup_error:
-
-            print(f"Backup model also failed: {backup_error}")
-
-            from fastapi import HTTPException
-
-            raise HTTPException(
-                status_code=503,
-                detail="AURA is temporarily unable to reach its AI models. Please try again later."
-            )
-
-    return {
-        "aura_reply": response.text
-    }
-
-# Temporary endpoint to check available Gemini models
-@app.get("/api/models")
-def get_models():
-    models = client.models.list()
-
-    return [
-        {
-            "name": model.name,
-            "display_name": model.display_name
-        }
-        for model in models
+    # Preserve previous conversation history
+    conversation_history = [
+        message.model_dump()
+        for message in request.messages[:latest_user_index]
     ]
+
+    print("Received user request.")
+    print("Sending request to Master Orchestrator...")
+
+    # Process the request through the multi-agent architecture
+    result = orchestrator.handle_request(
+        user_message=user_message,
+        conversation_history=conversation_history
+    )
+
+    print(f"Request processed by: {result.get('agent')}")
+
+    # Return the response to the React frontend
+    return {
+        "success": result["success"],
+        "agent": result.get("agent"),
+        "agent_name": result.get("agent_name"),
+        "aura_reply": result["response"]
+    }
