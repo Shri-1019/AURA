@@ -5,10 +5,10 @@ from services.gemini_service import GeminiService
 class TaskAgent:
     """Handles task planning, organisation and task breakdown in AURA."""
 
-    def __init__(self):
+    def __init__(self, gemini_service: GeminiService = None):
         self.name = "Task Agent"
-        self.gemini_service = GeminiService()
-
+        self.gemini_service = gemini_service or GeminiService()
+        
         self.system_instruction = """
         You are AURA's Task Management and Planning Agent.
 

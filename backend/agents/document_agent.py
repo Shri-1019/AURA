@@ -5,10 +5,9 @@ from services.gemini_service import GeminiService
 class DocumentAgent:
     """Handles document analysis and information extraction in AURA."""
 
-    def __init__(self):
+    def __init__(self, gemini_service: GeminiService = None):
         self.name = "Document Agent"
-        self.gemini_service = GeminiService()
-
+        self.gemini_service = gemini_service or GeminiService()
         self.system_instruction = """
         You are AURA's Document Intelligence Agent.
 

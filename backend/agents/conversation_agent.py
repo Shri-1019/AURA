@@ -5,8 +5,9 @@ from services.gemini_service import GeminiService
 class ConversationAgent:
     """Handles general conversations and questions in AURA."""
 
-    def __init__(self):
+    def __init__(self, gemini_service: GeminiService = None):
         self.name = "Conversation Agent"
+        self.gemini_service = gemini_service or GeminiService()
 
         # Initialise the shared Gemini service
         self.gemini_service = GeminiService()

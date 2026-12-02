@@ -5,9 +5,9 @@ from services.gemini_service import GeminiService
 class ResearchAgent:
     """Handles research, investigation and information analysis in AURA."""
 
-    def __init__(self):
+    def __init__(self, gemini_service: GeminiService = None):
         self.name = "Research Agent"
-
+        self.gemini_service = gemini_service or GeminiService()
         # Initialise the shared Gemini service
         self.gemini_service = GeminiService()
 
