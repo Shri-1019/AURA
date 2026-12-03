@@ -1,0 +1,37 @@
+
+[
+  {"request": "Explain what artificial intelligence is.", "expected_route": "conversation"},
+  {"request": "What is the difference between supervised and unsupervised learning?", "expected_route": "conversation"},
+  {"request": "Explain Python decorators with an example.", "expected_route": "conversation"},
+  {"request": "How does a REST API work?", "expected_route": "conversation"},
+  {"request": "What are the advantages of using FastAPI?", "expected_route": "conversation"},
+  {"request": "Explain the concept of database normalisation.", "expected_route": "conversation"},
+
+  {"request": "Research the latest developments in large language models.", "expected_route": "research"},
+  {"request": "Investigate the applications of AI in healthcare.", "expected_route": "research"},
+  {"request": "Analyse the benefits and limitations of retrieval augmented generation.", "expected_route": "research"},
+  {"request": "Research different vector database technologies and compare their capabilities.", "expected_route": "research"},
+  {"request": "Investigate how multi-agent AI systems coordinate their work.", "expected_route": "research"},
+  {"request": "Explore current techniques for reducing hallucinations in language models.", "expected_route": "research"},
+
+  {"request": "Summarise the contents of the uploaded report.", "expected_route": "document"},
+  {"request": "Extract the key findings from this provided PDF.", "expected_route": "document"},
+  {"request": "Answer my question using the attached document only.", "expected_route": "document"},
+  {"request": "Identify the important points in the uploaded project proposal.", "expected_route": "document"},
+  {"request": "Explain the financial figures in the supplied report.", "expected_route": "document"},
+  {"request": "Compare the information in the two provided documents.", "expected_route": "document"},
+
+  {"request": "Create a weekly study timetable for my exams.", "expected_route": "task"},
+  {"request": "Break my software development project into smaller tasks.", "expected_route": "task"},
+  {"request": "Prioritise these tasks according to urgency and importance.", "expected_route": "task"},
+  {"request": "Create a daily productivity plan for the next month.", "expected_route": "task"},
+  {"request": "Develop a project implementation timeline.", "expected_route": "task"},
+  {"request": "Organise my work into phases with deadlines.", "expected_route": "task"},
+
+  {"request": "Research machine learning engineering and create a six-month learning roadmap.", "expected_route": "research_then_task"},
+  {"request": "Investigate cloud computing certifications and create a study plan.", "expected_route": "research_then_task"},
+  {"request": "Research modern AI agent architectures and design an implementation roadmap.", "expected_route": "research_then_task"},
+  {"request": "Compare popular backend frameworks and create a learning schedule based on your findings.", "expected_route": "research_then_task"},
+  {"request": "Investigate cybersecurity career opportunities and prepare an actionable career development plan.", "expected_route": "research_then_task"},
+  {"request": "Research the technologies required to build a RAG platform and break the development into phases.", "expected_route": "research_then_task"}
+]

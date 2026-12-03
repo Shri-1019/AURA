@@ -12,6 +12,7 @@ def orchestrator():
     instance = Orchestrator.__new__(Orchestrator)
 
     instance.name = "AURA Orchestrator"
+
     instance.available_routes = [
         "conversation",
         "research",
@@ -28,6 +29,9 @@ def orchestrator():
     ]
 
     instance.gemini_service = MagicMock()
+
+    # Provide a fake monitoring service for testing.
+    instance.monitoring = MagicMock()
 
     instance.agents = {
         "research": MagicMock(),
@@ -85,10 +89,15 @@ def test_research_then_task_delegation(orchestrator):
     # Verify final structured result.
     assert result["success"] is True
     assert result["agents_involved"] == ["research", "task"]
+
     assert result["research_findings"] == (
         "Machine learning research findings"
     )
+
     assert result["task_plan"] == "A 30-day learning roadmap"
+
+    # Verify both agent executions were monitored.
+    assert orchestrator.monitoring.record_event.call_count == 2
 
 
 def test_empty_user_message(orchestrator):

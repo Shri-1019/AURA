@@ -11,24 +11,17 @@ from agents.orchestrator import Orchestrator
 from services.gemini_service import GeminiServiceError
 
 
-# Configure application logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("aura")
 
-
-# Load environment variables
 load_dotenv()
 
-
-# Create the FastAPI application
 app = FastAPI(
     title="AURA API",
     description="Backend API for the AURA Advanced Autonomous AI Platform",
     version="1.0.0"
 )
 
-
-# Configure frontend communication
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173"],
@@ -38,18 +31,15 @@ app.add_middleware(
 )
 
 
-# Define an individual conversation message
 class ChatMessage(BaseModel):
     message: str
     role: str
 
 
-# Define the incoming chat request
 class ChatRequest(BaseModel):
     messages: list[ChatMessage] = Field(min_length=1)
 
 
-# Initialise the Master Orchestrator
 orchestrator = Orchestrator()
 
 
@@ -62,11 +52,15 @@ def home():
     }
 
 
-# Main chat endpoint
+@app.get("/api/metrics")
+def get_metrics():
+    """Return aggregated in-memory execution metrics."""
+    return orchestrator.monitoring.get_summary()
+
+
 @app.post("/api/chat")
 def chat(request: ChatRequest):
 
-    # Find the latest user message
     latest_user_index = None
 
     for index in range(len(request.messages) - 1, -1, -1):
@@ -88,17 +82,14 @@ def chat(request: ChatRequest):
             detail="User message cannot be empty."
         )
 
-    # Preserve previous conversation history
     conversation_history = [
         message.model_dump()
         for message in request.messages[:latest_user_index]
     ]
 
     logger.info("Received user request.")
-    logger.info("Sending request to Master Orchestrator.")
 
     try:
-        # Process the request through the multi-agent architecture
         result = orchestrator.handle_request(
             user_message=user_message,
             conversation_history=conversation_history
@@ -109,7 +100,6 @@ def chat(request: ChatRequest):
             result.get("agent")
         )
 
-        # Handle application-level failures returned as structured results
         if not result.get("success"):
             return JSONResponse(
                 status_code=422,
@@ -124,7 +114,6 @@ def chat(request: ChatRequest):
                 }
             )
 
-        # Return the successful response to React
         return {
             "success": True,
             "agent": result.get("agent"),
@@ -133,7 +122,6 @@ def chat(request: ChatRequest):
         }
 
     except GeminiServiceError as error:
-
         logger.error("Gemini service failure: %s", error)
 
         if error.status_code == 429:
@@ -141,13 +129,11 @@ def chat(request: ChatRequest):
                 "The AI service has reached its request limit. "
                 "Please try again later."
             )
-
         elif error.status_code == 503:
             message = (
                 "The AI service is temporarily unavailable. "
                 "Please try again later."
             )
-
         else:
             message = (
                 "AURA could not connect to its AI service. "
