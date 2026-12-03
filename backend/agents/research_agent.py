@@ -8,8 +8,6 @@ class ResearchAgent:
     def __init__(self, gemini_service: GeminiService = None):
         self.name = "Research Agent"
         self.gemini_service = gemini_service or GeminiService()
-        # Initialise the shared Gemini service
-        self.gemini_service = GeminiService()
 
         # Define the research agent's behaviour
         self.system_instruction = """

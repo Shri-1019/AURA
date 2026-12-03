@@ -1,10 +1,19 @@
 
+import logging
+
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field
 from dotenv import load_dotenv
 
 from agents.orchestrator import Orchestrator
+from services.gemini_service import GeminiServiceError
+
+
+# Configure application logging
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("aura")
 
 
 # Load environment variables
@@ -85,21 +94,88 @@ def chat(request: ChatRequest):
         for message in request.messages[:latest_user_index]
     ]
 
-    print("Received user request.")
-    print("Sending request to Master Orchestrator...")
+    logger.info("Received user request.")
+    logger.info("Sending request to Master Orchestrator.")
 
-    # Process the request through the multi-agent architecture
-    result = orchestrator.handle_request(
-        user_message=user_message,
-        conversation_history=conversation_history
-    )
+    try:
+        # Process the request through the multi-agent architecture
+        result = orchestrator.handle_request(
+            user_message=user_message,
+            conversation_history=conversation_history
+        )
 
-    print(f"Request processed by: {result.get('agent')}")
+        logger.info(
+            "Request processed by: %s",
+            result.get("agent")
+        )
 
-    # Return the response to the React frontend
-    return {
-        "success": result["success"],
-        "agent": result.get("agent"),
-        "agent_name": result.get("agent_name"),
-        "aura_reply": result["response"]
-    }
+        # Handle application-level failures returned as structured results
+        if not result.get("success"):
+            return JSONResponse(
+                status_code=422,
+                content={
+                    "success": False,
+                    "agent": result.get("agent"),
+                    "agent_name": result.get("agent_name"),
+                    "aura_reply": result.get(
+                        "response",
+                        "AURA could not process your request."
+                    )
+                }
+            )
+
+        # Return the successful response to React
+        return {
+            "success": True,
+            "agent": result.get("agent"),
+            "agent_name": result.get("agent_name"),
+            "aura_reply": result["response"]
+        }
+
+    except GeminiServiceError as error:
+
+        logger.error("Gemini service failure: %s", error)
+
+        if error.status_code == 429:
+            message = (
+                "The AI service has reached its request limit. "
+                "Please try again later."
+            )
+
+        elif error.status_code == 503:
+            message = (
+                "The AI service is temporarily unavailable. "
+                "Please try again later."
+            )
+
+        else:
+            message = (
+                "AURA could not connect to its AI service. "
+                "Please try again later."
+            )
+
+        return JSONResponse(
+            status_code=error.status_code,
+            content={
+                "success": False,
+                "agent": None,
+                "agent_name": None,
+                "aura_reply": message
+            }
+        )
+
+    except Exception:
+        logger.exception("Unexpected error while processing chat request.")
+
+        return JSONResponse(
+            status_code=500,
+            content={
+                "success": False,
+                "agent": None,
+                "agent_name": None,
+                "aura_reply": (
+                    "AURA encountered an unexpected error. "
+                    "Please try again later."
+                )
+            }
+        )
