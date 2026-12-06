@@ -1,0 +1,31 @@
+
+{
+  "project": "AURA",
+  "phase": "Phase 2",
+  "evaluation_type": "Live Gemini Routing Smoke Test",
+  "model": "gemini-3.5-flash",
+  "total_tests": 3,
+  "passed": 3,
+  "failed": 0,
+  "results": [
+    {
+      "request": "Explain what artificial intelligence is.",
+      "expected_route": "conversation",
+      "predicted_route": "conversation",
+      "status": "PASS"
+    },
+    {
+      "request": "Research the latest developments in retrieval augmented generation.",
+      "expected_route": "research",
+      "predicted_route": "research",
+      "status": "PASS"
+    },
+    {
+      "request": "Research the benefits of cloud computing and create an implementation plan.",
+      "expected_route": "research_then_task",
+      "predicted_route": "research_then_task",
+      "status": "PASS"
+    }
+  ],
+  "conclusion": "All three live routing smoke tests passed."
+}
