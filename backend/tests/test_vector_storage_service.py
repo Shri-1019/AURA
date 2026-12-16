@@ -1,6 +1,7 @@
 
 import math
 import uuid
+import psycopg
 
 import pytest
 
@@ -280,3 +281,105 @@ def test_store_document_rolls_back_on_database_failure(
         ).fetchone()[0]
 
     assert count == 0
+
+def test_list_documents_returns_stored_documents(
+    storage,
+    sample_document,
+    sample_chunks,
+    sample_embeddings,
+):
+    document_id = storage.store_document(
+        sample_document,
+        sample_chunks,
+        sample_embeddings,
+    )
+
+    try:
+        documents = storage.list_documents()
+
+        matching = [
+            document for document in documents
+            if document["id"] == document_id
+        ]
+
+        assert len(matching) == 1
+        assert matching[0]["file_name"] == sample_document["file_name"]
+        assert matching[0]["file_type"] == "txt"
+        assert matching[0]["character_count"] == 100
+
+    finally:
+        storage.delete_document(document_id)
+
+
+def test_list_documents_orders_newest_first(
+    storage,
+    sample_document,
+    sample_chunks,
+    sample_embeddings,
+):
+    first_document = storage.store_document(
+        sample_document,
+        sample_chunks,
+        sample_embeddings,
+    )
+
+    second_document_data = {
+        **sample_document,
+        "file_name": f"newer_{uuid.uuid4().hex}.txt",
+    }
+
+    second_document = storage.store_document(
+        second_document_data,
+        sample_chunks,
+        sample_embeddings,
+    )
+
+    try:
+        documents = storage.list_documents()
+        document_ids = [document["id"] for document in documents]
+
+        assert document_ids.index(second_document) < document_ids.index(
+            first_document
+        )
+
+    finally:
+        storage.delete_document(first_document)
+        storage.delete_document(second_document)
+
+
+def test_list_documents_returns_empty_list_when_database_is_empty(
+    storage,
+    monkeypatch,
+):
+    class EmptyConnection:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, exc_type, exc_value, traceback):
+            return False
+
+        def execute(self, query):
+            class Result:
+                def fetchall(self):
+                    return []
+
+            return Result()
+
+    class EmptyDatabase:
+        def get_connection(self):
+            return EmptyConnection()
+
+    empty_storage = VectorStorageService(EmptyDatabase())
+
+    assert empty_storage.list_documents() == []
+
+
+def test_list_documents_handles_database_error(monkeypatch):
+    class FailingDatabase:
+        def get_connection(self):
+            raise psycopg.OperationalError("Database unavailable")
+
+    storage = VectorStorageService(FailingDatabase())
+
+    with pytest.raises(VectorStorageError):
+        storage.list_documents()

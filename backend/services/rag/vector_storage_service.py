@@ -1,5 +1,4 @@
 
-import json
 import math
 
 import psycopg
@@ -39,9 +38,8 @@ class VectorStorageService:
         if not embedding_model or not isinstance(embedding_model, str):
             raise VectorStorageError("A valid embedding model is required.")
 
-        for index, (chunk, embedding) in enumerate(
-            zip(chunks, embeddings)
-        ):
+        for index, (chunk, embedding) in enumerate(zip(chunks, embeddings)):
+
             if not isinstance(chunk, dict):
                 raise VectorStorageError(
                     f"Chunk {index} must be a dictionary."
@@ -71,10 +69,7 @@ class VectorStorageService:
                     f"Embedding {index} contains invalid values."
                 )
 
-            if any(
-                not math.isfinite(value)
-                for value in embedding
-            ):
+            if any(not math.isfinite(value) for value in embedding):
                 raise VectorStorageError(
                     f"Embedding {index} contains non-finite values."
                 )
@@ -135,6 +130,7 @@ class VectorStorageService:
 
                     # Save each chunk and its embedding.
                     for chunk, embedding in zip(chunks, embeddings):
+
                         vector_value = "[" + ",".join(
                             str(float(value)) for value in embedding
                         ) + "]"
@@ -191,12 +187,18 @@ class VectorStorageService:
         if any(
             isinstance(value, bool)
             or not isinstance(value, (int, float))
-            or not __import__("math").isfinite(value)
+            or not math.isfinite(value)
             for value in query_embedding
         ):
-            raise VectorStorageError("Query embedding contains invalid values.")
+            raise VectorStorageError(
+                "Query embedding contains invalid values."
+            )
 
-        if not isinstance(limit, int) or isinstance(limit, bool) or limit < 1:
+        if (
+            not isinstance(limit, int)
+            or isinstance(limit, bool)
+            or limit < 1
+        ):
             raise VectorStorageError("Limit must be a positive integer.")
 
         if document_id is not None and (
@@ -204,7 +206,9 @@ class VectorStorageService:
             or isinstance(document_id, bool)
             or document_id < 1
         ):
-            raise VectorStorageError("Document ID must be a positive integer.")
+            raise VectorStorageError(
+                "Document ID must be a positive integer."
+            )
 
         vector_value = "[" + ",".join(
             str(float(value)) for value in query_embedding
@@ -212,6 +216,7 @@ class VectorStorageService:
 
         try:
             with self.database.get_connection() as connection:
+
                 if document_id is None:
                     rows = connection.execute(
                         """
@@ -230,6 +235,7 @@ class VectorStorageService:
                         """,
                         (vector_value, vector_value, limit),
                     ).fetchall()
+
                 else:
                     rows = connection.execute(
                         """
@@ -270,6 +276,107 @@ class VectorStorageService:
                 "Failed to search document chunks."
             ) from error
 
+    def keyword_search(
+        self,
+        query: str,
+        limit: int = 5,
+        document_id: int | None = None,
+    ) -> list[dict]:
+        """Retrieve document chunks using PostgreSQL full-text search."""
+
+        if not isinstance(query, str) or not query.strip():
+            raise VectorStorageError("Search query cannot be empty.")
+
+        if (
+            not isinstance(limit, int)
+            or isinstance(limit, bool)
+            or limit < 1
+        ):
+            raise VectorStorageError(
+                "Search limit must be a positive integer."
+            )
+
+        if document_id is not None and (
+            not isinstance(document_id, int)
+            or isinstance(document_id, bool)
+            or document_id < 1
+        ):
+            raise VectorStorageError("Invalid document ID.")
+
+        try:
+            with self.database.get_connection() as connection:
+
+                if document_id is None:
+                    rows = connection.execute(
+                        """
+                        SELECT
+                            dc.document_id,
+                            d.file_name,
+                            dc.chunk_index,
+                            dc.chunk_text,
+                            dc.start_char,
+                            dc.end_char,
+                            ts_rank_cd(
+                                dc.search_vector,
+                                websearch_to_tsquery('english', %s)
+                            ) AS keyword_score
+                        FROM document_chunks dc
+                        JOIN documents d
+                            ON d.id = dc.document_id
+                        WHERE dc.search_vector @@
+                            websearch_to_tsquery('english', %s)
+                        ORDER BY keyword_score DESC, dc.id ASC
+                        LIMIT %s;
+                        """,
+                        (query, query, limit),
+                    ).fetchall()
+
+                else:
+                    rows = connection.execute(
+                        """
+                        SELECT
+                            dc.document_id,
+                            d.file_name,
+                            dc.chunk_index,
+                            dc.chunk_text,
+                            dc.start_char,
+                            dc.end_char,
+                            ts_rank_cd(
+                                dc.search_vector,
+                                websearch_to_tsquery('english', %s)
+                            ) AS keyword_score
+                        FROM document_chunks dc
+                        JOIN documents d
+                            ON d.id = dc.document_id
+                        WHERE dc.document_id = %s
+                          AND dc.search_vector @@
+                            websearch_to_tsquery('english', %s)
+                        ORDER BY keyword_score DESC, dc.id ASC
+                        LIMIT %s;
+                        """,
+                        (query, document_id, query, limit),
+                    ).fetchall()
+
+                columns = [
+                    "document_id",
+                    "file_name",
+                    "chunk_index",
+                    "text",
+                    "start_char",
+                    "end_char",
+                    "keyword_score",
+                ]
+
+                return [
+                    dict(zip(columns, row))
+                    for row in rows
+                ]
+
+        except psycopg.Error as error:
+            raise VectorStorageError(
+                "Failed to perform keyword search."
+            ) from error
+
     def get_document(self, document_id: int) -> dict | None:
         """Retrieve document metadata by its ID."""
 
@@ -308,6 +415,46 @@ class VectorStorageService:
             raise VectorStorageError(
                 "Failed to retrieve the document."
             ) from error
+
+    
+    def list_documents(self) -> list[dict]:
+        """Return all stored documents, newest first."""
+
+        try:
+            with self.database.get_connection() as connection:
+                rows = connection.execute(
+                    """
+                    SELECT
+                        id,
+                        file_name,
+                        file_type,
+                        character_count,
+                        page_count,
+                        metadata,
+                        created_at
+                    FROM documents
+                    ORDER BY created_at DESC, id DESC;
+                    """
+                ).fetchall()
+
+                return [
+                    {
+                        "id": row[0],
+                        "file_name": row[1],
+                        "file_type": row[2],
+                        "character_count": row[3],
+                        "page_count": row[4],
+                        "metadata": row[5],
+                        "created_at": row[6],
+                    }
+                    for row in rows
+                ]
+
+        except psycopg.Error as error:
+            raise VectorStorageError(
+                "Failed to list stored documents."
+            ) from error
+
 
     def delete_document(self, document_id: int) -> bool:
         """Delete a document and its chunks."""
