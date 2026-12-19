@@ -1,0 +1,52 @@
+
+AURA - DATABASE ARCHITECTURE
+
+1. Database Overview
+
+AURA uses PostgreSQL as its primary database for storing application data, user information, conversation history, and document metadata.
+
+The pgvector extension is used to store and search vector embeddings generated from document content.
+
+2. Database Technology
+
+Primary Database: PostgreSQL
+Vector Storage: pgvector
+Data Access: Python backend
+Database Integration: FastAPI services
+
+3. Main Database Components
+
+User Data:
+Stores user-related information required by the application.
+
+Conversation History:
+Stores conversations and messages to support conversational continuity.
+
+Document Metadata:
+Stores document names, identifiers, upload details, and processing information.
+
+Document Chunks:
+Stores extracted document content divided into smaller text segments.
+
+Vector Embeddings:
+Stores numerical representations of document chunks to support semantic similarity search.
+
+4. Document Processing Workflow
+
+1. User uploads a document.
+2. Backend receives the document.
+3. Document processing extracts its text.
+4. Extracted text is divided into smaller chunks.
+5. Embeddings are generated for the chunks.
+6. Document metadata and chunks are stored in PostgreSQL.
+7. Vector embeddings are stored using pgvector.
+8. The retrieval system searches relevant chunks when a question is submitted.
+
+5. Database Objectives
+
+- Maintain structured application data.
+- Support efficient document storage.
+- Enable semantic vector search.
+- Maintain conversation history.
+- Support scalable data management.
+- Provide reliable document retrieval.

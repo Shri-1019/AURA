@@ -1,0 +1,54 @@
+
+AURA - SYSTEM ARCHITECTURE
+
+1. Project Overview
+
+AURA is a multi-agent AI platform designed to provide intelligent assistance through coordinated AI agents. The system supports document understanding, knowledge retrieval, conversational memory, and intelligent task execution.
+
+2. Technology Stack
+
+Frontend: React and TypeScript
+Backend: Python and FastAPI
+AI Model: Google Gemini
+Agent Framework: Google ADK
+Database: PostgreSQL
+Vector Database: pgvector
+Containerization: Docker
+
+3. Main System Components
+
+Frontend:
+Provides the user interface for interacting with AURA, submitting queries, and viewing AI-generated responses.
+
+Backend API:
+Uses FastAPI to receive user requests, process queries, and communicate with the AI agents and database.
+
+Agent Orchestration:
+Coordinates multiple specialized AI agents and manages the execution of tasks.
+
+Document Processing:
+Processes uploaded documents, extracts text, divides content into smaller chunks, and prepares the information for retrieval.
+
+Knowledge Retrieval:
+Uses vector embeddings and similarity search to retrieve relevant information from stored documents.
+
+Memory Management:
+Maintains relevant conversational context to improve responses across interactions.
+
+4. Request Processing Workflow
+
+1. The user submits a question through the frontend.
+2. The backend receives the request.
+3. The agent orchestration component identifies the required task.
+4. Relevant agents process the request.
+5. The knowledge retrieval component searches available documents when necessary.
+6. The AI model generates a response.
+7. The backend returns the response to the frontend.
+
+5. System Objectives
+
+- Provide accurate AI-generated responses.
+- Support multiple specialized AI agents.
+- Enable document-based question answering.
+- Maintain conversational context.
+- Support scalable and modular development.
