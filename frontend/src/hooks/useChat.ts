@@ -1,12 +1,32 @@
 
-import { useState } from 'react'
-import { sendChatMessage } from '../services/api'
+import { useCallback, useEffect, useState } from 'react'
+import {
+  sendChatMessage,
+  getConversations,
+  getConversation,
+  type Conversation,
+} from '../services/api'
 import type { ChatMessage } from '../types/chat'
 
 export const useChat = () => {
   const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [conversationId, setConversationId] = useState<string | null>(null)
+  const [conversations, setConversations] = useState<Conversation[]>([])
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const refreshConversations = useCallback(async () => {
+    try {
+      const data = await getConversations()
+      setConversations(data)
+    } catch (err) {
+      console.error('Failed to load conversations:', err)
+    }
+  }, [])
+
+  useEffect(() => {
+    refreshConversations()
+  }, [refreshConversations])
 
   const sendMessage = async (message: string) => {
     const trimmedMessage = message.trim()
@@ -19,7 +39,6 @@ export const useChat = () => {
       role: 'user',
     }
 
-    // Build the conversation history including the new user message
     const updatedMessages = [...messages, userMessage]
 
     setMessages(updatedMessages)
@@ -27,8 +46,12 @@ export const useChat = () => {
     setError(null)
 
     try {
-      // Send the complete conversation history to the backend
-      const data = await sendChatMessage(updatedMessages)
+      const data = await sendChatMessage(
+        updatedMessages,
+        conversationId
+      )
+
+      setConversationId(data.conversation_id)
 
       const auraMessage: ChatMessage = {
         id: Date.now() + 1,
@@ -37,6 +60,8 @@ export const useChat = () => {
       }
 
       setMessages((previous) => [...previous, auraMessage])
+
+      await refreshConversations()
     } catch (err) {
       console.error('Chat error:', err)
 
@@ -50,17 +75,57 @@ export const useChat = () => {
     }
   }
 
-  // Clear the current conversation
+  const openConversation = async (id: string) => {
+    if (isLoading) return
+
+    setIsLoading(true)
+    setError(null)
+
+    try {
+      const data = await getConversation(id)
+
+      const restoredMessages: ChatMessage[] = data.messages.map(
+        (item: {
+          id: number
+          role: 'user' | 'assistant'
+          content: string
+        }) => ({
+          id: item.id,
+          role: item.role,
+          message: item.content,
+        })
+      )
+
+      setMessages(restoredMessages)
+      setConversationId(id)
+    } catch (err) {
+      console.error('Failed to open conversation:', err)
+
+      setError(
+        err instanceof Error
+          ? err.message
+          : 'Unable to load conversation.'
+      )
+    } finally {
+      setIsLoading(false)
+    }
+  }
+
   const clearMessages = () => {
     setMessages([])
+    setConversationId(null)
     setError(null)
   }
 
   return {
     messages,
+    conversationId,
+    conversations,
     isLoading,
     error,
     sendMessage,
     clearMessages,
+    openConversation,
+    refreshConversations,
   }
 }

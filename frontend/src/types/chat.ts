@@ -1,3 +1,4 @@
+
 export type ChatMessage = {
   id: number
   message: string
@@ -5,8 +6,9 @@ export type ChatMessage = {
 }
 
 export type Conversation = {
-  id: number
+  id: string
+  user_id: string
   title: string
-  messages: ChatMessage[]
-  createdAt: string
+  created_at: string
+  updated_at: string
 }
