@@ -11,7 +11,6 @@ from agents.document_agent import DocumentAgent
 from agents.task_agent import TaskAgent
 from schemas.agent_response import AgentResponse
 
-
 logger = logging.getLogger("aura.orchestrator")
 
 
@@ -20,7 +19,6 @@ class Orchestrator:
 
     def __init__(self, monitoring_service=None):
         self.name = "AURA Orchestrator"
-
         self.gemini_service = GeminiService()
         self.monitoring = monitoring_service or MonitoringService()
 
@@ -28,7 +26,7 @@ class Orchestrator:
             "conversation": ConversationAgent(self.gemini_service),
             "research": ResearchAgent(self.gemini_service),
             "document": DocumentAgent(self.gemini_service),
-            "task": TaskAgent(self.gemini_service)
+            "task": TaskAgent(self.gemini_service),
         }
 
         self.available_routes = [
@@ -36,7 +34,7 @@ class Orchestrator:
             "research",
             "document",
             "task",
-            "research_then_task"
+            "research_then_task",
         ]
 
         self.available_agents = list(self.agents.keys())
@@ -49,9 +47,8 @@ class Orchestrator:
         agent_name: str | None = None,
         agents_involved: list | None = None,
         research_findings: str | None = None,
-        task_plan: str | None = None
+        task_plan: str | None = None,
     ) -> dict:
-
         result = AgentResponse(
             success=success,
             agent=agent,
@@ -59,9 +56,8 @@ class Orchestrator:
             response=response,
             agents_involved=agents_involved or [],
             research_findings=research_findings,
-            task_plan=task_plan
+            task_plan=task_plan,
         )
-
         return result.model_dump()
 
     def validate_route(self, route: str) -> bool:
@@ -74,19 +70,26 @@ You are the Master Orchestrator of AURA.
 Choose the best route for the user's request.
 
 Available routes:
-
 - conversation: General conversations and explanations.
 - research: Research and information analysis.
-- document: Analysis of supplied document content.
+- document: Questions or analysis involving uploaded, stored,
+  supplied documents, or the knowledge base.
 - task: Planning, prioritisation and task breakdown.
 - research_then_task: Research followed by a plan based on that research.
+
 
 Rules:
 - Use research_then_task when research AND planning are required.
 - Use research for research without planning.
 - Use task for planning without research.
-- Use document when supplied document content must be analysed.
-- Otherwise use conversation.
+- Use document ONLY when the user explicitly asks about
+  uploaded files, stored documents, or knowledge-base content.
+- Do NOT use document for general questions about the user,
+  their projects, preferences, personal information, or memories.
+- Use conversation for questions about saved user memories,
+  previous personal details, and general conversations.
+- When uncertain, choose conversation.
+
 
 User request:
 {user_message}
@@ -104,7 +107,7 @@ Return exactly one route name and nothing else.
         return "conversation"
 
     def execute_research_then_task(self, user_message: str) -> dict:
-        """Run Research Agent first, then pass its findings to Task Agent."""
+        """Run Research Agent first, then pass findings to Task Agent."""
 
         research_agent = self.agents["research"]
         task_agent = self.agents["task"]
@@ -116,19 +119,17 @@ Return exactly one route name and nothing else.
             context=(
                 "Prepare findings for a planning agent. Identify important "
                 "concepts, prerequisites and relevant considerations."
-            )
+            ),
         )
 
-        research_duration = (
-            time.perf_counter() - research_start
-        ) * 1000
+        research_duration = (time.perf_counter() - research_start) * 1000
 
         self.monitoring.record_event(
             event_type="agent_execution",
             success=True,
             duration_ms=research_duration,
             route="research_then_task",
-            agents_involved=["research"]
+            agents_involved=["research"],
         )
 
         planning_request = f"""
@@ -146,19 +147,15 @@ Identify assumptions and estimated durations.
 """
 
         task_start = time.perf_counter()
-
         task_plan = task_agent.create_plan(planning_request)
-
-        task_duration = (
-            time.perf_counter() - task_start
-        ) * 1000
+        task_duration = (time.perf_counter() - task_start) * 1000
 
         self.monitoring.record_event(
             event_type="agent_execution",
             success=True,
             duration_ms=task_duration,
             route="research_then_task",
-            agents_involved=["task"]
+            agents_involved=["task"],
         )
 
         combined_response = f"""
@@ -180,7 +177,7 @@ Identify assumptions and estimated durations.
             agents_involved=["research", "task"],
             research_findings=research_findings,
             task_plan=task_plan,
-            response=combined_response
+            response=combined_response,
         )
 
     def handle_request(
@@ -190,7 +187,9 @@ Identify assumptions and estimated durations.
         document_text: str = None,
         document_operation: str = "question",
         task_action: str = "create_plan",
-        tasks: list = None
+        tasks: list = None,
+        rag_pipeline=None,
+        memory_context: str = None,
     ) -> dict:
 
         if not user_message or not user_message.strip():
@@ -202,7 +201,6 @@ Identify assumptions and estimated durations.
 
         try:
             selected_route = self.classify_intent(user_message)
-
             logger.info("Selected route: %s", selected_route)
 
             if selected_route == "research_then_task":
@@ -212,27 +210,62 @@ Identify assumptions and estimated durations.
             else:
                 agent = self.agents[selected_route]
                 agents_involved = [selected_route]
-
                 agent_start = time.perf_counter()
 
                 if selected_route == "conversation":
                     response = agent.respond(
                         user_message,
-                        conversation_history
+                        conversation_history,
+                        memory_context,
                     )
 
                 elif selected_route == "research":
                     response = agent.conduct_research(user_message)
 
                 elif selected_route == "document":
-                    if not document_text:
+
+                    # Use RAG to search all uploaded documents.
+                    if not document_text and rag_pipeline is not None:
+                        if document_operation != "question":
+                            raise ValueError(
+                                "Document summaries and key-point extraction "
+                                "require document_text."
+                            )
+
+                        rag_result = rag_pipeline.answer_question(
+                            question=user_message,
+                            conversation_context=(
+                                "\n".join(
+                                    str(message.get("message", ""))
+                                    for message in (conversation_history or [])
+                                    if message.get("role") == "user"
+                                )
+                                or None
+                            ),
+                            document_id=None,
+                        )
+
+                        response = rag_result["answer"]
+
+                        citations = rag_result.get("citations", [])
+                        if citations:
+                            source_details = "\n".join(
+                                f"[{citation['source_id']}] "
+                                f"{citation['file_name']}"
+                                for citation in citations
+                            )
+                            response += (
+                                "\n\n### Sources\n" + source_details
+                            )
+
+                    elif not document_text:
                         result = self.create_result(
                             success=False,
                             agent=selected_route,
                             response=(
-                                "Please provide document content "
-                                "before requesting document analysis."
-                            )
+                                "Please provide document content or connect "
+                                "the RAG pipeline before document analysis."
+                            ),
                         )
 
                         self.monitoring.record_event(
@@ -242,11 +275,11 @@ Identify assumptions and estimated durations.
                                 time.perf_counter() - request_start
                             ) * 1000,
                             route=selected_route,
-                            agents_involved=agents_involved
+                            agents_involved=agents_involved,
                         )
                         return result
 
-                    if document_operation == "summary":
+                    elif document_operation == "summary":
                         response = agent.analyse_document(document_text)
 
                     elif document_operation == "key_points":
@@ -255,13 +288,11 @@ Identify assumptions and estimated durations.
                     elif document_operation == "question":
                         response = agent.answer_question(
                             document_text,
-                            user_message
+                            user_message,
                         )
 
                     else:
-                        raise ValueError(
-                            "Unsupported document operation."
-                        )
+                        raise ValueError("Unsupported document operation.")
 
                 elif selected_route == "task":
                     if task_action == "create_plan":
@@ -275,7 +306,6 @@ Identify assumptions and estimated durations.
                             raise ValueError(
                                 "Tasks must be provided for prioritisation."
                             )
-
                         response = agent.prioritise_tasks(tasks)
 
                     else:
@@ -284,16 +314,14 @@ Identify assumptions and estimated durations.
                 else:
                     raise ValueError("Unsupported execution route.")
 
-                agent_duration = (
-                    time.perf_counter() - agent_start
-                ) * 1000
+                agent_duration = (time.perf_counter() - agent_start) * 1000
 
                 self.monitoring.record_event(
                     event_type="agent_execution",
                     success=True,
                     duration_ms=agent_duration,
                     route=selected_route,
-                    agents_involved=agents_involved
+                    agents_involved=agents_involved,
                 )
 
                 result = self.create_result(
@@ -301,33 +329,28 @@ Identify assumptions and estimated durations.
                     agent=selected_route,
                     agent_name=agent.name,
                     agents_involved=agents_involved,
-                    response=response
+                    response=response,
                 )
 
             self.monitoring.record_event(
                 event_type="orchestrator_request",
                 success=result["success"],
-                duration_ms=(
-                    time.perf_counter() - request_start
-                ) * 1000,
+                duration_ms=(time.perf_counter() - request_start) * 1000,
                 route=selected_route,
-                agents_involved=agents_involved
+                agents_involved=agents_involved,
             )
 
             return result
 
-        except GeminiServiceError as error:
+        except GeminiServiceError:
             self.monitoring.record_event(
                 event_type="orchestrator_request",
                 success=False,
-                duration_ms=(
-                    time.perf_counter() - request_start
-                ) * 1000,
+                duration_ms=(time.perf_counter() - request_start) * 1000,
                 route=selected_route,
                 agents_involved=agents_involved,
-                error_type=type(error).__name__
+                error_type="GeminiServiceError",
             )
-
             logger.exception("Gemini service failure.")
             raise
 
@@ -335,12 +358,10 @@ Identify assumptions and estimated durations.
             self.monitoring.record_event(
                 event_type="orchestrator_request",
                 success=False,
-                duration_ms=(
-                    time.perf_counter() - request_start
-                ) * 1000,
+                duration_ms=(time.perf_counter() - request_start) * 1000,
                 route=selected_route,
                 agents_involved=agents_involved,
-                error_type=type(error).__name__
+                error_type=type(error).__name__,
             )
 
             logger.exception("Orchestrator execution failed.")
@@ -352,5 +373,5 @@ Identify assumptions and estimated durations.
                 response=(
                     "AURA encountered an error while processing "
                     "your request. Please try again."
-                )
+                ),
             )
