@@ -19,20 +19,28 @@ export type ChatResponse = {
   aura_reply: string
 }
 
+export type Document = {
+  document_id: number
+  file_name: string
+  created_at: string | null
+  [key: string]: unknown
+}
+
+type DocumentsResponse = {
+  success: boolean
+  total_documents: number
+  documents: Document[]
+}
+
 export const sendChatMessage = async (
   messages: ChatMessage[],
   conversationId: string | null = null
 ): Promise<ChatResponse> => {
   const response = await fetch(`${API_BASE_URL}/api/chat`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-    },
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      messages: messages.map(({ message, role }) => ({
-        message,
-        role,
-      })),
+      messages: messages.map(({ message, role }) => ({ message, role })),
       ...(conversationId ? { conversation_id: conversationId } : {}),
     }),
   })
@@ -67,4 +75,34 @@ export const getConversation = async (conversationId: string) => {
   }
 
   return response.json()
+}
+
+export const uploadDocument = async (file: File) => {
+  const formData = new FormData()
+  formData.append('file', file)
+
+  const response = await fetch(`${API_BASE_URL}/api/documents/upload`, {
+    method: 'POST',
+    body: formData,
+  })
+
+  const data = await response.json()
+
+  if (!response.ok) {
+    throw new Error(data.detail || 'Document upload failed')
+  }
+
+  return data
+}
+
+export const getDocuments = async (): Promise<DocumentsResponse> => {
+  const response = await fetch(`${API_BASE_URL}/api/documents`)
+
+  const data = await response.json()
+
+  if (!response.ok) {
+    throw new Error(data.detail || 'Failed to retrieve documents')
+  }
+
+  return data
 }

@@ -225,3 +225,11 @@ __marimo__/
 backend/logs/
 # Local pgvector source checkout
 pgvector-master/
+
+# AURA local test files and backups
+backend/main.py.backup
+backend/aura_test.txt
+backend/backend/
+backend/venv/
+backend/test_documents/
+*.tmp

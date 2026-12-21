@@ -92,6 +92,12 @@ class MemoryUpdateRequest(BaseModel):
     importance: int | None = Field(default=None, ge=1, le=5)
 
 
+class AgentRunRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=5000)
+    action: str = Field(default="create_plan")
+    tasks: list[str] | None = None
+
+
 # --------------------------------------------------
 # APPLICATION SERVICES
 # --------------------------------------------------
@@ -770,6 +776,104 @@ def delete_memory(
         raise HTTPException(
             status_code=500,
             detail="Could not delete the memory.",
+        )
+
+
+# --------------------------------------------------
+# DEDICATED AI AGENT ENDPOINT
+# --------------------------------------------------
+
+@app.post("/api/agents/{agent_name}/run")
+def run_agent(
+    agent_name: str,
+    request: AgentRunRequest,
+    rag_pipeline: RAGPipeline = Depends(get_rag_pipeline),
+):
+    """Execute a specifically selected AURA agent."""
+
+    if agent_name not in ("research", "document", "task"):
+        raise HTTPException(
+            status_code=404,
+            detail="Unknown agent. Choose research, document or task.",
+        )
+
+    try:
+        agent = orchestrator.agents[agent_name]
+
+        if agent_name == "research":
+            response = agent.conduct_research(request.message)
+
+        elif agent_name == "document":
+            if request.action != "question":
+                raise HTTPException(
+                    status_code=400,
+                    detail="Document Agent currently supports question answering.",
+                )
+
+            result = rag_pipeline.answer_question(
+                question=request.message,
+                document_id=None,
+            )
+            response = result["answer"]
+
+            citations = result.get("citations", [])
+            if citations:
+                source_details = "\\n".join(
+                    f"[{item['source_id']}] {item['file_name']}"
+                    for item in citations
+                )
+                response += "\\n\\n### Sources\\n" + source_details
+
+        else:
+            if request.action == "create_plan":
+                response = agent.create_plan(request.message)
+
+            elif request.action == "break_down":
+                response = agent.break_down_task(request.message)
+
+            elif request.action == "prioritise":
+                if not request.tasks:
+                    raise HTTPException(
+                        status_code=400,
+                        detail="Provide tasks for prioritisation.",
+                    )
+                response = agent.prioritise_tasks(request.tasks)
+
+            else:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Unsupported task action.",
+                )
+
+        return {
+            "success": True,
+            "agent": agent_name,
+            "agent_name": agent.name,
+            "response": response,
+        }
+
+    except HTTPException:
+        raise
+
+    except GeminiServiceError as error:
+        logger.exception("Agent Gemini service failed.")
+        raise HTTPException(
+            status_code=error.status_code or 503,
+            detail="AI service temporarily unavailable.",
+        )
+
+    except RAGPipelineError:
+        logger.exception("Document agent retrieval failed.")
+        raise HTTPException(
+            status_code=502,
+            detail="Document retrieval failed.",
+        )
+
+    except Exception:
+        logger.exception("Agent execution failed.")
+        raise HTTPException(
+            status_code=500,
+            detail="Agent execution failed.",
         )
 
 
