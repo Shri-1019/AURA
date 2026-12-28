@@ -37,6 +37,7 @@ jobs:
       DB_NAME: aura_test
       DB_USER: aura
       DB_PASSWORD: aura_test_password
+      GEMINI_API_KEY: ci-test-placeholder
 
     steps:
       - name: Checkout repository
