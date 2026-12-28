@@ -233,3 +233,4 @@ backend/backend/
 backend/venv/
 backend/test_documents/
 *.tmp
+.env.docker
