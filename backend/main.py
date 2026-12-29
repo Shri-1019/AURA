@@ -1,6 +1,7 @@
 
 import logging
 
+from services.mcp.manager import MCPManager
 from contextlib import asynccontextmanager
 from datetime import date, datetime
 from uuid import UUID
@@ -22,6 +23,7 @@ from pydantic import BaseModel, Field
 from agents.orchestrator import Orchestrator
 from services.database_service import DatabaseService
 from services.gemini_service import GeminiServiceError
+
 
 from services.rag.dependencies import (
     get_document_service,
@@ -103,6 +105,8 @@ class AgentRunRequest(BaseModel):
 # --------------------------------------------------
 
 orchestrator = Orchestrator()
+mcp_manager = MCPManager()
+
 
 database_service = DatabaseService()
 
@@ -1189,3 +1193,52 @@ def chat(
                 ),
             },
         )
+
+@app.post("/api/mcp/connect-test")
+async def connect_test_mcp():
+    try:
+        await mcp_manager.connect_server(
+            server_name="aura-test",
+            command="python",
+            args=["services/mcp/test_server.py"],
+        )
+        return {"message": "MCP test server connected."}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/api/mcp/{server_name}/tools")
+async def list_mcp_tools(server_name: str):
+    try:
+        tools = await mcp_manager.list_tools(server_name)
+        return {"server": server_name, "tools": tools}
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@app.post("/api/mcp/{server_name}/disconnect")
+async def disconnect_mcp_server(server_name: str):
+    await mcp_manager.disconnect_server(server_name)
+    return {"message": f"MCP server '{server_name}' disconnected."}
+
+@app.post("/api/mcp/{server_name}/tools/{tool_name}/execute")
+async def execute_mcp_tool(
+    server_name: str,
+    tool_name: str,
+    arguments: dict,
+):
+    allowed_tools = {
+        "aura-test": ["calculate_total", "search_knowledge"]
+    }
+
+    if tool_name not in allowed_tools.get(server_name, []):
+        raise HTTPException(status_code=403, detail="Tool not allowed.")
+
+    try:
+        result = await mcp_manager.call_tool(
+            server_name,
+            tool_name,
+            arguments,
+        )
+        return {"success": True, "result": result}
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
