@@ -1,5 +1,6 @@
 
 import logging
+import re
 import time
 
 from services.gemini_service import GeminiService, GeminiServiceError
@@ -15,7 +16,7 @@ logger = logging.getLogger("aura.orchestrator")
 
 
 class Orchestrator:
-    """Coordinates specialised agents and multi-agent workflows."""
+    """Coordinates specialised agents, MCP tools and multi-agent workflows."""
 
     def __init__(self, monitoring_service=None):
         self.name = "AURA Orchestrator"
@@ -77,7 +78,6 @@ Available routes:
 - task: Planning, prioritisation and task breakdown.
 - research_then_task: Research followed by a plan based on that research.
 
-
 Rules:
 - Use research_then_task when research AND planning are required.
 - Use research for research without planning.
@@ -89,7 +89,6 @@ Rules:
 - Use conversation for questions about saved user memories,
   previous personal details, and general conversations.
 - When uncertain, choose conversation.
-
 
 User request:
 {user_message}
@@ -105,6 +104,152 @@ Return exactly one route name and nothing else.
 
         logger.warning("Invalid route returned by Gemini: %s", selected_route)
         return "conversation"
+
+    @staticmethod
+    def extract_calculation(user_message: str) -> dict | None:
+        """
+        Recognise simple price × quantity requests.
+
+        Only returns validated arguments for the approved
+        calculate_total MCP tool.
+        """
+        patterns = [
+            r"\b(\d+(?:\.\d{1,2})?)\s*[x×*]\s*(\d+)\b",
+            r"\bprice\s*[:=]?\s*(\d+(?:\.\d{1,2})?)"
+            r".*?\bquantity\s*[:=]?\s*(\d+)\b",
+            r"\b(\d+(?:\.\d{1,2})?)\s*(?:each|per\s+unit)"
+            r".*?\bquantity\s*[:=]?\s*(\d+)\b",
+        ]
+
+        for pattern in patterns:
+            match = re.search(pattern, user_message, re.IGNORECASE)
+
+            if not match:
+                continue
+
+            try:
+                price = float(match.group(1))
+                quantity = int(match.group(2))
+
+                if (
+                    price < 0
+                    or price > 1_000_000_000
+                    or quantity < 1
+                    or quantity > 1_000_000
+                ):
+                    return None
+
+                return {
+                    "price": price,
+                    "quantity": quantity,
+                }
+
+            except (ValueError, TypeError):
+                return None
+
+        return None
+
+    async def handle_request_with_mcp(
+        self,
+        mcp_manager,
+        user_message: str,
+        conversation_history: list = None,
+        document_text: str = None,
+        document_operation: str = "question",
+        task_action: str = "create_plan",
+        tasks: list = None,
+        rag_pipeline=None,
+        memory_context: str = None,
+    ) -> dict:
+        """
+        Execute an approved MCP tool when the request matches
+        a supported tool pattern, then pass its result to the
+        Conversation Agent.
+
+        If no tool is applicable or MCP execution fails,
+        continue through the normal orchestrator workflow.
+        """
+        if not user_message or not user_message.strip():
+            raise ValueError("User message cannot be empty.")
+
+        tool_context = None
+        calculation_args = self.extract_calculation(user_message)
+
+        if calculation_args is not None:
+            try:
+                connected_servers = getattr(mcp_manager, "clients", {})
+
+                if "aura-test" in connected_servers:
+                    tool_result = await mcp_manager.call_tool(
+                        server_name="aura-test",
+                        tool_name="calculate_total",
+                        arguments=calculation_args,
+                    )
+
+                    if getattr(tool_result, "isError", False):
+                        raise RuntimeError(
+                            "MCP calculation tool returned an error."
+                        )
+
+                    content = getattr(tool_result, "content", None)
+
+                    if content:
+                        result_text = "\n".join(
+                            getattr(item, "text", str(item))
+                            for item in content
+                        )
+                    else:
+                        result_text = str(tool_result)
+
+                    tool_context = (
+                        "MCP TOOL EXECUTION RESULT\n"
+                        "Tool: calculate_total\n"
+                        f"Arguments: {calculation_args}\n"
+                        f"Result: {result_text}\n"
+                        "This result came from an executed MCP tool."
+                    )
+
+                    logger.info(
+                        "MCP tool calculate_total executed successfully."
+                    )
+
+                    self.monitoring.record_event(
+                        event_type="mcp_tool_execution",
+                        success=True,
+                        duration_ms=0,
+                        route="conversation",
+                        agents_involved=["mcp"],
+                    )
+
+                else:
+                    logger.info(
+                        "MCP calculation requested, but aura-test "
+                        "is not connected. Continuing without MCP."
+                    )
+
+            except Exception as error:
+                logger.exception("MCP tool execution failed.")
+
+                self.monitoring.record_event(
+                    event_type="mcp_tool_execution",
+                    success=False,
+                    duration_ms=0,
+                    route="conversation",
+                    agents_involved=["mcp"],
+                    error_type=type(error).__name__,
+                )
+
+        return self.handle_request(
+            user_message=user_message,
+            conversation_history=conversation_history,
+            document_text=document_text,
+            document_operation=document_operation,
+            task_action=task_action,
+            tasks=tasks,
+            rag_pipeline=rag_pipeline,
+            memory_context=memory_context,
+            tool_context=tool_context,
+        )
 
     def execute_research_then_task(self, user_message: str) -> dict:
         """Run Research Agent first, then pass findings to Task Agent."""
@@ -190,6 +335,7 @@ Identify assumptions and estimated durations.
         tasks: list = None,
         rag_pipeline=None,
         memory_context: str = None,
+        tool_context: str = None,
     ) -> dict:
 
         if not user_message or not user_message.strip():
@@ -200,7 +346,13 @@ Identify assumptions and estimated durations.
         agents_involved = []
 
         try:
-            selected_route = self.classify_intent(user_message)
+            # MCP results are passed to the Conversation Agent.
+            # Other existing routes remain unchanged.
+            if tool_context:
+                selected_route = "conversation"
+            else:
+                selected_route = self.classify_intent(user_message)
+
             logger.info("Selected route: %s", selected_route)
 
             if selected_route == "research_then_task":
@@ -217,6 +369,7 @@ Identify assumptions and estimated durations.
                         user_message,
                         conversation_history,
                         memory_context,
+                        tool_context,
                     )
 
                 elif selected_route == "research":
@@ -224,7 +377,6 @@ Identify assumptions and estimated durations.
 
                 elif selected_route == "document":
 
-                    # Use RAG to search all uploaded documents.
                     if not document_text and rag_pipeline is not None:
                         if document_operation != "question":
                             raise ValueError(
