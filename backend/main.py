@@ -131,7 +131,7 @@ memory_retrieval_service = MemoryRetrievalService(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Initialize the memory database when the API starts."""
+    """Manage application startup and shutdown."""
 
     try:
         memory_service.initialize_schema()
@@ -145,6 +145,12 @@ async def lifespan(app: FastAPI):
 
     yield
 
+    try:
+        await mcp_manager.disconnect_all()
+        logger.info("All MCP connections closed successfully.")
+
+    except Exception:
+        logger.exception("Failed to close MCP connections.")
 
 app = FastAPI(
     title="AURA API",
@@ -886,7 +892,7 @@ def run_agent(
 # --------------------------------------------------
 
 @app.post("/api/chat")
-def chat(
+async def chat(
     request: ChatRequest,
     rag_pipeline: RAGPipeline = Depends(get_rag_pipeline),
 ):
@@ -1030,7 +1036,8 @@ def chat(
             conversation_id,
         )
 
-        result = orchestrator.handle_request(
+        result = await orchestrator.handle_request_with_mcp(
+            mcp_manager=mcp_manager,
             user_message=latest_user_message,
             conversation_history=conversation_history,
             rag_pipeline=rag_pipeline,
