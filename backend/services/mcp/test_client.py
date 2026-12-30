@@ -3,8 +3,7 @@ import asyncio
 import sys
 from pathlib import Path
 
-from client import MCPClient
-
+from services.mcp.client import MCPClient
 
 async def main():
     server_path = Path(__file__).with_name("test_server.py")

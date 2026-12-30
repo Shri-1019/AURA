@@ -1,8 +1,8 @@
 
 from functools import lru_cache
 
+from services.rag.retrieval_service import RetrievalService
 from services.database_service import DatabaseService
-from services.gemini_service import GeminiService
 
 from services.rag.document_loader import DocumentLoader
 from services.rag.chunking_service import ChunkingService
@@ -25,7 +25,8 @@ def _get_rag_components() -> dict:
     """
     Initialize and reuse shared RAG components.
 
-    Reuses the existing application Gemini client.
+    Reuses the existing application Gemini client and exposes
+    individual retrieval components for evaluation.
     """
 
     from main import orchestrator
@@ -56,6 +57,12 @@ def _get_rag_components() -> dict:
         vector_storage_service=vector_storage_service,
     )
 
+    # Semantic-only retrieval.
+    semantic_retrieval_service = RetrievalService(
+        embedding_service=embedding_service,
+        vector_storage_service=vector_storage_service,
+    )
+
     # Query enhancement.
     query_enhancement_service = QueryEnhancementService(
         gemini_service=gemini_service,
@@ -79,9 +86,16 @@ def _get_rag_components() -> dict:
     )
 
     return {
+        # Existing application services.
         "document_service": document_service,
         "vector_storage_service": vector_storage_service,
         "rag_pipeline": rag_pipeline,
+
+        # Components exposed for RAG evaluation.
+        "embedding_service": embedding_service,
+        "semantic_retrieval_service": semantic_retrieval_service,
+        "hybrid_retrieval_service": hybrid_retrieval_service,
+        "reranking_service": reranking_service,
     }
 
 
@@ -95,3 +109,21 @@ def get_rag_pipeline() -> RAGPipeline:
     """Return the shared RAG question-answering pipeline."""
 
     return _get_rag_components()["rag_pipeline"]
+
+
+def get_semantic_retrieval_service() -> RetrievalService:
+    """Return the semantic-only retrieval service."""
+
+    return _get_rag_components()["semantic_retrieval_service"]
+
+
+def get_hybrid_retrieval_service() -> HybridRetrievalService:
+    """Return the hybrid retrieval service."""
+
+    return _get_rag_components()["hybrid_retrieval_service"]
+
+
+def get_reranking_service() -> RerankingService:
+    """Return the reranking service."""
+
+    return _get_rag_components()["reranking_service"]
